@@ -1,0 +1,310 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Reopen Tabs</title>
+<style>
+/* Colours and font come from Orca's theme variables; `light`/`dark` is Orca's class on <html>. */
+:root{--warn:#a96800}
+.dark{--warn:#e0a84a}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font:13px/1.45 var(--orca-font-sans,system-ui);color:var(--orca-foreground);background:var(--orca-background);display:flex;flex-direction:column;overflow:hidden;position:relative;-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+button:focus-visible,select:focus-visible{outline:2px solid var(--orca-ring);outline-offset:-2px}
+[hidden]{display:none!important}
+.head{padding:18px 16px 10px;display:flex;flex-direction:column;gap:12px}
+h1{font-size:26px;font-weight:700;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
+.sub{color:var(--orca-muted-foreground);margin-top:3px}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--orca-muted);border-radius:9px;padding:2px;position:relative}
+.seg i{position:absolute;top:2px;bottom:2px;left:2px;width:calc(50% - 2px);border-radius:7px;background:var(--orca-card);box-shadow:0 1px 3px rgba(0,0,0,.14);transition:transform .28s cubic-bezier(.3,.8,.3,1)}
+.seg.right i{transform:translateX(100%)}
+.seg button{position:relative;padding:4px 0;font-weight:500}
+.seg em{font-style:normal;font-weight:400;color:var(--orca-muted-foreground);pointer-events:none}
+.find{display:flex;align-items:center;gap:8px;background:var(--orca-muted);border-radius:9px;padding:0 10px;color:var(--orca-muted-foreground)}
+.find input{flex:1;border:0;background:none;height:30px;color:var(--orca-foreground);min-width:0;outline:0}
+.find:focus-within{box-shadow:0 0 0 2px var(--orca-ring)}
+.filters{display:flex;gap:6px}
+.filters select{appearance:none;border:1px solid var(--orca-border);background-color:var(--orca-card);border-radius:999px;padding:3px 24px 3px 11px;max-width:50%;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:calc(100% - 13px) 52%,calc(100% - 9px) 52%;background-size:4px 4px;background-repeat:no-repeat}
+.list{flex:1;overflow:auto;padding:0 12px 16px}
+.project{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--orca-muted-foreground);margin:14px 6px 6px}
+.card{background:var(--orca-card);border:1px solid var(--orca-border);border-radius:12px;margin-bottom:8px;overflow:hidden}
+.ws{display:flex;align-items:center}
+.ws .toggle{flex:1;min-width:0;display:flex;align-items:center;gap:8px;padding:9px 10px;text-align:left;font-weight:600}
+.ws .toggle span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws .toggle em{font-style:normal;font-weight:400;color:var(--orca-muted-foreground)}
+.ws svg{transition:transform .2s;flex:none;color:var(--orca-muted-foreground)}
+.ws.open svg{transform:rotate(90deg)}
+.link{padding:4px 10px;margin-right:4px;border-radius:6px;color:var(--orca-muted-foreground);font-weight:500}
+.link:hover{background:var(--orca-accent);color:var(--orca-foreground)}
+.row{display:flex;align-items:center;border-top:1px solid var(--orca-border);max-height:56px;transition:max-height .24s,opacity .18s,transform .24s}
+.row:hover{background:var(--orca-accent)}
+.row.leaving{max-height:0;opacity:0;transform:translateX(24px);border-top-width:0;overflow:hidden}
+.row .go{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:8px 10px;text-align:left}
+.glyph{width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:700;flex:none;color:hsl(var(--h) 55% 42%);background:hsl(var(--h) 70% 50% /.13)}
+.dark .glyph{color:hsl(var(--h) 75% 70%)}
+.txt{min-width:0;display:flex;flex-direction:column}
+.txt b,.txt small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.txt b{font-weight:500}
+.txt small{font-size:11.5px;color:var(--orca-muted-foreground)}
+.row.failed small{color:var(--warn)}
+.row .x{width:26px;height:26px;margin-right:6px;border-radius:50%;color:var(--orca-muted-foreground);opacity:0;flex:none}
+.row:hover .x,.row .x:focus-visible{opacity:1}
+.row .x:hover{background:var(--orca-muted);color:var(--orca-destructive)}
+@media (hover:none){.row .x{opacity:1}}
+.spin{width:13px;height:13px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite}
+.more{display:block;margin:6px auto}
+.dock{padding:10px 12px 12px;border-top:1px solid var(--orca-border);display:flex;flex-direction:column;gap:8px}
+.big{width:100%;height:36px;border-radius:10px;background:var(--orca-primary);color:var(--orca-primary-foreground);font-weight:600;transition:transform .1s}
+.big:active{transform:scale(.985)}
+.big.quiet{background:var(--orca-muted);color:var(--orca-foreground)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.track{height:5px;border-radius:5px;background:var(--orca-muted);overflow:hidden}
+.track i{display:block;height:100%;background:var(--orca-primary);transition:width .35s ease}
+.line{display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums}
+.ask strong{display:block}
+.ask span{color:var(--orca-muted-foreground)}
+.toast{position:absolute;left:12px;right:12px;bottom:66px;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border-radius:10px;background:var(--orca-primary);color:var(--orca-primary-foreground);animation:rise .25s ease}
+.toast button{color:inherit;font-weight:700}
+.empty{margin:auto;text-align:center;padding:30px;animation:fade .4s}
+.ring{width:54px;height:54px;border-radius:50%;background:var(--orca-muted);display:grid;place-items:center;margin:0 auto 14px}
+.ring path{stroke-dasharray:30;stroke-dashoffset:30;animation:draw .55s .1s ease forwards}
+.empty h2{font-size:15px}
+.empty p,.none{color:var(--orca-muted-foreground)}
+.none{text-align:center;padding:28px}
+@keyframes spin{to{transform:rotate(1turn)}}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}}
+@keyframes fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.ring path{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<div class="head" id="head" hidden>
+  <div><h1 id="title"></h1><p class="sub" id="sub"></p></div>
+  <div class="seg" id="seg" hidden><i></i><button data-scope="restart">Last restart <em></em></button><button data-scope="closed">Recently closed <em></em></button></div>
+  <label class="find" id="find" hidden><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="search" type="search" placeholder="Search" aria-label="Search tabs" autocomplete="off"></label>
+  <div class="filters" id="filters" hidden><select id="project" aria-label="Project" hidden></select><select id="agent" aria-label="Agent" hidden></select></div>
+</div>
+<div class="list" id="list" hidden></div>
+<div class="empty" id="empty" hidden></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="dock" id="dock" hidden></div>
+
+<script>
+'use strict'
+// Talks only to this plugin's own background part, through window.orca. See src/protocol.ts.
+const $ = (id) => document.getElementById(id)
+const ask = (name, input) => orca.plugin.request(name, input)
+
+/** Builds elements; text is always set as text, so a tab title can never run as HTML. */
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag)
+  for (const [key, value] of Object.entries(props || {})) {
+    if (key.startsWith('on')) el[key] = value
+    else if (key === 'style') el.style.cssText = value
+    else if (value !== false && value != null) el.setAttribute(key, value)
+  }
+  el.append(...kids.filter((kid) => kid != null && kid !== false))
+  return el
+}
+
+/** Above this, reopening asks first: each tab is an agent process. */
+const ASK_ABOVE = 10
+const PAGE = 100
+const GLYPHS = { claude: ['C', 18], codex: ['X', 170], pi: ['π', 265] }
+const CHEVRON = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7"/></svg>'
+const ALERT = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 7v6M12 17h.01"/></svg>'
+const CHECK = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
+
+const ui = { search: '', scope: 'restart', project: '', agent: '', toggled: {}, limit: PAGE, confirm: null }
+const query = () => ({ search: ui.search, scope: ui.scope, project: ui.project, agent: ui.agent, toggled: ui.toggled, limit: ui.limit })
+const tabs = (n) => (n === 1 ? '1 tab' : `${n.toLocaleString(orca.locale || undefined)} tabs`)
+const svg = (markup) => { const box = h('span'); box.innerHTML = markup; return box.firstChild }
+
+let latest = 0
+let toastTimer
+let shown = null
+
+async function load() {
+  const mine = ++latest
+  try {
+    const view = await ask('tabs.view', query())
+    // A slower, older answer must not replace a newer one.
+    if (mine === latest) draw((shown = view))
+  } catch (error) {
+    if (mine === latest) fail(error)
+  }
+}
+
+/** Runs something the person asked for, and says so if it did not work. */
+async function act(name, input) {
+  try {
+    await ask(name, input)
+  } catch (error) {
+    return toast(error.message)
+  }
+  await load()
+}
+
+function filter(change) {
+  Object.assign(ui, change, { confirm: null, limit: PAGE })
+  load()
+}
+
+function reopen(target, count) {
+  if (count > ASK_ABOVE) {
+    ui.confirm = { target, count }
+    return draw(shown)
+  }
+  ui.confirm = null
+  act('tabs.open', { query: query(), ...target })
+}
+
+async function remove(id, row) {
+  row.classList.add('leaving')
+  await new Promise((done) => setTimeout(done, 230))
+  await act('tabs.remove', { id })
+  toast('Removed from the list', 'Undo', () => act('tabs.restore'))
+}
+
+function toast(text, action, run) {
+  const box = $('toast')
+  box.replaceChildren(h('span', null, text), action && h('button', { onclick: () => { box.hidden = true; run() } }, action) || '')
+  box.hidden = false
+  clearTimeout(toastTimer)
+  toastTimer = setTimeout(() => { box.hidden = true }, 4000)
+}
+
+function message(icon, title, text, button) {
+  const box = $('empty')
+  if (box.dataset.title !== title) {
+    box.dataset.title = title
+    box.replaceChildren(h('div', { class: 'ring' }, svg(icon)), h('h2', null, title), h('p', null, text), button || '')
+  }
+  box.hidden = false
+  $('head').hidden = $('list').hidden = $('dock').hidden = true
+}
+
+function fail(error) {
+  message(ALERT, 'Couldn’t load your tabs', error.message, h('button', { class: 'link', onclick: load }, 'Try again'))
+}
+
+/** Refills a filter only when its choices change, so an open menu stays open. */
+function options(select, all, choices, current) {
+  const key = JSON.stringify(choices)
+  if (select.dataset.choices !== key) {
+    select.dataset.choices = key
+    select.replaceChildren(h('option', { value: '' }, all), ...choices.map((c) => h('option', { value: c.value }, c.label)))
+  }
+  select.value = current
+}
+
+/** "today, 4:08 PM", "yesterday, 9:12 PM" or "28 Dec, 11:03 AM". */
+function when(at) {
+  const locale = orca.locale || undefined
+  const date = new Date(at)
+  const time = date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000)
+  const day = days === 0 ? 'today' : days === 1 ? 'yesterday' : date.toLocaleDateString(locale, { day: 'numeric', month: 'short' })
+  return `${day}, ${time}`
+}
+
+function row(r) {
+  const [letter, hue] = GLYPHS[r.agent] || [r.agent.charAt(0).toUpperCase(), 215]
+  // The last restart's time is in the heading; other tabs each closed at their own.
+  const closed = ui.scope === 'closed' ? ` · closed ${when(r.closedAt)}` : ''
+  const detail = r.opening ? 'Opening…' : r.error ? `Couldn't reopen: ${r.error}` : `${r.agentName}${closed}`
+  const el = h('div', { class: `row${r.error ? ' failed' : ''}` },
+    h('button', { class: 'go', title: r.error ? detail : `Reopen ${r.title}`, onclick: () => !r.opening && reopen({ id: r.id }, 1) },
+      h('span', { class: 'glyph', style: `--h:${hue}` }, r.opening ? h('span', { class: 'spin' }) : letter),
+      h('span', { class: 'txt' }, h('b', null, r.title), h('small', null, detail))),
+    h('button', { class: 'x', title: 'Remove from list', 'aria-label': `Remove ${r.title} from the list`, onclick: () => remove(r.id, el) }, '✕'))
+  return el
+}
+
+function draw(view) {
+  if (!view) return
+  if (view.restart + view.closed === 0 && !view.job) return message(CHECK, 'Everything’s open', 'If a restart closes a tab, it waits here.')
+  $('empty').hidden = true
+  $('empty').dataset.title = ''
+  $('head').hidden = $('list').hidden = false
+
+  const restart = view.scope === 'restart'
+  const total = restart ? view.restart : view.closed
+  const done = total === 0 && !view.job
+  $('title').textContent = done ? (restart ? 'All caught up' : 'Nothing here') : tabs(view.matched)
+  $('sub').textContent = done
+    ? restart
+      ? 'Nothing from the last restart is waiting.'
+      : 'No recently closed tabs.'
+    : restart
+      ? view.restartedAt ? `Closed by the restart ${when(view.restartedAt)}` : 'Closed when Orca restarted'
+      : 'Closed by you, or before the last restart'
+  $('seg').hidden = view.closed === 0 && restart
+  $('seg').classList.toggle('right', !restart)
+  const [first, second] = $('seg').querySelectorAll('em')
+  first.textContent = view.restart || ''
+  second.textContent = view.closed || ''
+  // A control appears when it becomes useful and then stays, so rows never jump under the pointer.
+  $('find').hidden &&= total < 6 && !ui.search
+  $('project').hidden &&= view.projects.length < 2 && !ui.project
+  $('agent').hidden &&= view.agents.length < 2 && !ui.agent
+  $('filters').hidden = $('project').hidden && $('agent').hidden
+  if (done) $('find').hidden = $('filters').hidden = true
+  options($('project'), 'All projects', view.projects.map((p) => ({ value: p, label: p })), ui.project)
+  options($('agent'), 'All agents', view.agents, ui.agent)
+
+  const list = $('list')
+  const top = list.scrollTop
+  const nodes = []
+  view.groups.forEach((group, i) => {
+    if (group.project !== view.groups[i - 1]?.project) nodes.push(h('div', { class: 'project' }, group.project))
+    nodes.push(h('div', { class: 'card' },
+      h('div', { class: `ws${group.open ? ' open' : ''}` },
+        h('button', { class: 'toggle', 'aria-expanded': String(group.open), onclick: () => { ui.toggled[group.id] = !group.open; load() } },
+          svg(CHEVRON), h('span', null, group.name), h('em', null, String(group.count))),
+        group.count > 1 && h('button', { class: 'link', onclick: () => reopen({ group: group.id }, group.count) }, 'Open all')),
+      ...group.rows.map(row)))
+  })
+  if (!view.matched && !done) nodes.push(h('p', { class: 'none' }, 'No tabs match.'))
+  if (view.more) nodes.push(h('button', { class: 'link more', onclick: () => { ui.limit += PAGE; load() } }, 'Show more'))
+  list.replaceChildren(...nodes)
+  list.scrollTop = top
+  dock(view)
+}
+
+/** The one main action, the question before a large batch, or progress. */
+function dock(view) {
+  const box = $('dock')
+  box.hidden = false
+  if (ui.confirm) {
+    const { target, count } = ui.confirm
+    box.replaceChildren(
+      h('div', { class: 'ask' }, h('strong', null, `Reopen ${tabs(count)}?`), h('span', null, 'Each one starts an agent and uses memory.')),
+      h('div', { class: 'pair' },
+        h('button', { class: 'big quiet', onclick: () => { ui.confirm = null; draw(shown) } }, 'Cancel'),
+        h('button', { class: 'big', onclick: () => { ui.confirm = null; act('tabs.open', { query: query(), ...target }) } }, 'Reopen')))
+  } else if (view.job) {
+    const { done, total } = view.job
+    box.replaceChildren(
+      h('div', { class: 'line' }, h('span', null, `Opening ${Math.min(done + 1, total)} of ${total}`), h('button', { class: 'link', onclick: () => act('tabs.stop') }, 'Stop')),
+      h('div', { class: 'track' }, h('i', { style: `width:${(done / total) * 100}%` })))
+  } else if (view.matched > 1) {
+    // The filled button belongs to the last restart; older tabs get a quiet one.
+    box.replaceChildren(h('button', { class: view.scope === 'restart' ? 'big' : 'big quiet', onclick: () => reopen({}, view.matched) }, `Reopen all ${view.matched.toLocaleString(orca.locale || undefined)}`))
+  } else box.hidden = true
+}
+
+$('search').oninput = (event) => filter({ search: event.target.value })
+$('project').onchange = (event) => filter({ project: event.target.value })
+$('agent').onchange = (event) => filter({ agent: event.target.value })
+$('seg').onclick = (event) => event.target.dataset.scope && filter({ scope: event.target.dataset.scope })
+orca.plugin.on('tabs.changed', load)
+load()
+</script>
+</body>
+</html>
